@@ -684,6 +684,7 @@
 
                 <div class="actions">
                     <button id="btnBuyGoals" class="btn btn-accent">Comprar Novas Metas</button>
+                    <button id="btnViewGoals" class="btn btn-warning">Ver Minhas Metas</button>
                     <button id="btnExportJSON" class="btn btn-secondary">Exportar JSON</button>
                     <button id="btnFinishGame" class="btn btn-success">Finalizar Partida</button>
                 </div>
@@ -736,6 +737,32 @@
             <div class="actions">
                 <button id="btnConfirmBuy" class="btn btn-primary">Confirmar</button>
                 <button id="btnCancelBuy" class="btn btn-danger">Cancelar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: VER MINHAS METAS -->
+    <div id="viewGoalsModal" class="modal-overlay">
+        <div class="modal">
+            <h3>Ver Minhas Metas</h3>
+
+            <div id="viewGoalsSelectStep">
+                <p class="info">Selecione seu nome para conferir suas metas. Confirme apenas se os outros jogadores não estiverem olhando a tela.</p>
+                <label for="viewGoalsPlayerSelect">Jogador:</label>
+                <select id="viewGoalsPlayerSelect"></select>
+                <div id="viewGoalsError" class="error"></div>
+                <div class="actions">
+                    <button id="btnConfirmViewGoals" class="btn btn-primary">Confirmar, sou eu</button>
+                    <button id="btnCancelViewGoals" class="btn btn-danger">Cancelar</button>
+                </div>
+            </div>
+
+            <div id="viewGoalsRevealStep" class="hidden">
+                <p class="info">Metas de <strong id="viewGoalsPlayerName">Jogador</strong>:</p>
+                <div id="viewGoalsList" class="goals-list visible"></div>
+                <div class="actions">
+                    <button id="btnCloseViewGoals" class="btn btn-secondary">Ocultar e Fechar</button>
+                </div>
             </div>
         </div>
     </div>
@@ -830,7 +857,18 @@
                 btnCancelBuy: document.getElementById('btnCancelBuy'),
                 scoreboard: document.getElementById('scoreboard'),
                 winnerDisplay: document.getElementById('winnerDisplay'),
-                btnNewGame: document.getElementById('btnNewGame')
+                btnNewGame: document.getElementById('btnNewGame'),
+                btnViewGoals: document.getElementById('btnViewGoals'),
+                viewGoalsModal: document.getElementById('viewGoalsModal'),
+                viewGoalsSelectStep: document.getElementById('viewGoalsSelectStep'),
+                viewGoalsRevealStep: document.getElementById('viewGoalsRevealStep'),
+                viewGoalsPlayerSelect: document.getElementById('viewGoalsPlayerSelect'),
+                viewGoalsError: document.getElementById('viewGoalsError'),
+                viewGoalsPlayerName: document.getElementById('viewGoalsPlayerName'),
+                viewGoalsList: document.getElementById('viewGoalsList'),
+                btnConfirmViewGoals: document.getElementById('btnConfirmViewGoals'),
+                btnCancelViewGoals: document.getElementById('btnCancelViewGoals'),
+                btnCloseViewGoals: document.getElementById('btnCloseViewGoals')
             };
 
             function getPoints(length) {
@@ -1293,6 +1331,90 @@
                 renderGamePanel();
             }
 
+            function setupViewGoalsPlayerSelect() {
+                els.viewGoalsPlayerSelect.innerHTML = '';
+                if (state.players.length === 0) {
+                    const option = document.createElement('option');
+                    option.value = '';
+                    option.textContent = 'Nenhum jogador disponível';
+                    option.disabled = true;
+                    option.selected = true;
+                    els.viewGoalsPlayerSelect.appendChild(option);
+                    return;
+                }
+                state.players.forEach((p, index) => {
+                    const option = document.createElement('option');
+                    option.value = p.id;
+                    option.textContent = p.name;
+                    if (index === 0) option.selected = true;
+                    els.viewGoalsPlayerSelect.appendChild(option);
+                });
+            }
+
+            function openViewGoalsModal() {
+                setupViewGoalsPlayerSelect();
+                els.viewGoalsError.textContent = '';
+                els.viewGoalsSelectStep.classList.remove('hidden');
+                els.viewGoalsRevealStep.classList.add('hidden');
+                els.viewGoalsList.innerHTML = '';
+                els.viewGoalsPlayerName.textContent = '';
+                els.viewGoalsModal.classList.add('active');
+            }
+
+            function confirmViewGoals() {
+                const playerId = els.viewGoalsPlayerSelect.value;
+                if (!playerId) {
+                    els.viewGoalsError.textContent = 'Selecione um jogador antes de confirmar.';
+                    return;
+                }
+                const player = state.players.find(p => p.id === playerId);
+                if (!player) {
+                    els.viewGoalsError.textContent = 'Jogador não encontrado.';
+                    return;
+                }
+                els.viewGoalsPlayerName.textContent = player.name;
+                renderViewGoalsList(player);
+                els.viewGoalsSelectStep.classList.add('hidden');
+                els.viewGoalsRevealStep.classList.remove('hidden');
+            }
+
+            function renderViewGoalsList(player) {
+                els.viewGoalsList.innerHTML = '';
+                if (!player.goals || player.goals.length === 0) {
+                    const empty = document.createElement('p');
+                    empty.className = 'info';
+                    empty.style.marginBottom = '0';
+                    empty.textContent = 'Nenhuma meta em posse deste jogador ainda.';
+                    els.viewGoalsList.appendChild(empty);
+                    return;
+                }
+                player.goals.forEach(goal => {
+                    const row = document.createElement('div');
+                    row.className = 'goal-row';
+
+                    const label = document.createElement('label');
+                    label.textContent = `${goal.origem} → ${goal.destino}`;
+
+                    const points = document.createElement('span');
+                    points.className = 'goal-points';
+                    points.textContent = `${goal.points} pts`;
+                    if (goal.failed) points.classList.add('fail');
+
+                    row.appendChild(label);
+                    row.appendChild(points);
+                    els.viewGoalsList.appendChild(row);
+                });
+            }
+
+            function closeViewGoalsModal() {
+                els.viewGoalsModal.classList.remove('active');
+                els.viewGoalsSelectStep.classList.remove('hidden');
+                els.viewGoalsRevealStep.classList.add('hidden');
+                els.viewGoalsList.innerHTML = '';
+                els.viewGoalsPlayerName.textContent = '';
+                els.viewGoalsError.textContent = '';
+            }
+
             function exportJSON() {
                 const data = {
                     version: '1.0',
@@ -1558,6 +1680,10 @@
             els.btnBuyGoals.addEventListener('click', openBuyModal);
             els.btnCancelBuy.addEventListener('click', closeBuyModal);
             els.btnConfirmBuy.addEventListener('click', confirmBuy);
+            els.btnViewGoals.addEventListener('click', openViewGoalsModal);
+            els.btnConfirmViewGoals.addEventListener('click', confirmViewGoals);
+            els.btnCancelViewGoals.addEventListener('click', closeViewGoalsModal);
+            els.btnCloseViewGoals.addEventListener('click', closeViewGoalsModal);
             els.btnExportJSON.addEventListener('click', exportJSON);
             els.btnFinishGame.addEventListener('click', finishGame);
             els.btnNewGame.addEventListener('click', newGame);
