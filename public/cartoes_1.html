@@ -21,8 +21,12 @@
             /* Meia carta tradicional (63,5 x 88,9 mm / 2), em paisagem */
             --card-w: 63.5mm;
             --card-h: 44.45mm;
-            --cols: 3;
-            --rows: 6;
+            --cols: 2;
+            --rows: 4;
+            /* Cada bilhete é ampliado ~154% para ocupar 98 x 68,6 mm (2 colunas x 4 linhas por A4) */
+            --scale: 1.5433;
+            --slot-w: 98mm;
+            --slot-h: 68.6mm;
         }
 
         * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -126,27 +130,45 @@
             background: #fff;
             box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
             display: grid;
-            grid-template-columns: repeat(var(--cols), var(--card-w));
-            grid-template-rows: repeat(var(--rows), var(--card-h));
-            justify-content: center;   /* centraliza: margem lateral 9,75 mm */
-            align-content: center;     /* centraliza: margem vertical 15,15 mm */
+            grid-template-columns: repeat(var(--cols), var(--slot-w));
+            grid-template-rows: repeat(var(--rows), var(--slot-h));
+            justify-content: center;   /* centraliza: margem lateral 7 mm */
+            align-content: center;     /* centraliza: margem vertical ~11 mm */
             overflow: hidden;
         }
 
         /* ---------- Cartão = bilhete de trem ---------- */
-        .card {
+        .slot {
             position: relative;
+            width: var(--slot-w);
+            height: var(--slot-h);
+            overflow: hidden;
+        }
+
+        /* linha de corte, desenhada por cima do bilhete */
+        .slot::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            border: 0.15mm dashed #9a9a9a;
+            z-index: 5;
+            pointer-events: none;
+        }
+
+        .no-guides .slot::after,
+        .slot.empty-slot::after { display: none; }
+
+        .card {
+            position: absolute;
+            left: 0;
+            top: 0;
             width: var(--card-w);
             height: var(--card-h);
             padding: 1.6mm;
             background: #fff;
-            /* linha de corte */
-            outline: 0.15mm dashed #9a9a9a;
-            outline-offset: -0.15mm;
-            overflow: hidden;
+            transform: scale(var(--scale));
+            transform-origin: 0 0;
         }
-
-        .no-guides .card { outline: none; }
 
         .ticket {
             --stub: 15mm;
@@ -345,7 +367,6 @@
                     var(--text) 1.9mm 2.5mm, transparent 2.5mm 2.7mm);
         }
 
-        .empty-slot { outline: none; background: transparent; }
 
         /* ---------- Impressão ---------- */
         @page { size: A4 portrait; margin: 0; }
@@ -375,7 +396,7 @@
     <div class="toolbar">
         <h1>🚂 Cartões de Metas</h1>
         <p>
-            Meia carta de baralho (63,5 × 44,45 mm) · 18 cartões por folha A4 (3 × 6).
+            Bilhete de 98 × 68,6 mm (proporção de meia carta de baralho) · 8 cartões por folha A4 (2 × 4).
             Imprima em 100% / "Tamanho real", sem ajustar à página, e recorte pelas linhas tracejadas.
         </p>
         <div class="row">
@@ -408,7 +429,7 @@
         (function () {
             'use strict';
 
-            var CARDS_PER_PAGE = 18; // 3 colunas x 6 linhas
+            var CARDS_PER_PAGE = 8; // 2 colunas x 4 linhas
             var goals = [];
 
             var elPages = document.getElementById('pages');
@@ -484,6 +505,7 @@
             }
 
             function buildCard(g) {
+                var slot = el('div', 'slot');
                 var card = el('div', 'card');
                 card._goal = g;
                 var ticket = el('div', 'ticket');
@@ -495,14 +517,21 @@
                 main.appendChild(head);
 
                 var route = el('div', 'route');
-                route.appendChild(buildField('Origem', g.origem, 'origin'));
+                // Norte em cima, sul embaixo (como no mapa). Os ícones ficam com o papel de cada cidade:
+                // ponto cheio = origem, ponto vazado = destino.
+                var M = window.TTR_MAP;
+                var ca = M && M.find(g.origem), cb = M && M.find(g.destino);
+                var originOnTop = !(ca && cb) || ca.y <= cb.y;
+                var fOrigin = buildField('Origem', g.origem, 'origin');
+                var fDest = buildField('Destino', g.destino, 'destination');
+                route.appendChild(originOnTop ? fOrigin : fDest);
                 var both = el('div', 'both-ways');
                 var pill = el('span', 'pill');
                 pill.innerHTML = ARROWS_SVG;
                 pill.appendChild(document.createTextNode('Ida e volta'));
                 both.appendChild(pill);
                 route.appendChild(both);
-                route.appendChild(buildField('Destino', g.destino, 'destination'));
+                route.appendChild(originOnTop ? fDest : fOrigin);
                 main.appendChild(route);
 
                 main.appendChild(el('div', 'main-foot', 'Bilhete de destino · Classe única'));
@@ -518,7 +547,8 @@
                 ticket.appendChild(main);
                 ticket.appendChild(stub);
                 card.appendChild(ticket);
-                return card;
+                slot.appendChild(card);
+                return slot;
             }
 
             /* ---- mini mapa: rota em linha reta (dados em mapa-dados.js) ---- */
@@ -617,7 +647,7 @@
                     var page = el('div', 'page');
                     var slice = list.slice(p * CARDS_PER_PAGE, (p + 1) * CARDS_PER_PAGE);
                     slice.forEach(function (g) { page.appendChild(buildCard(g)); });
-                    for (var k = slice.length; k < CARDS_PER_PAGE; k++) page.appendChild(el('div', 'card empty-slot'));
+                    for (var k = slice.length; k < CARDS_PER_PAGE; k++) page.appendChild(el('div', 'slot empty-slot'));
                     elPages.appendChild(page);
                 }
                 document.body.classList.toggle('no-guides', !elGuides.checked);
