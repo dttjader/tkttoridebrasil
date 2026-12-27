@@ -1184,7 +1184,7 @@
                 showScreen('screen-initial');
             }
 
-            function renderGoalCheckboxList(goals, containerId, name) {
+            function renderGoalCheckboxList(goals, containerId, name, checkedByDefault = true) {
                 const container = document.getElementById(containerId);
                 container.innerHTML = '';
                 goals.forEach(goal => {
@@ -1195,7 +1195,7 @@
                     checkbox.id = `${name}_${goal.id}`;
                     checkbox.name = name;
                     checkbox.value = goal.id;
-                    checkbox.checked = true;
+                    checkbox.checked = checkedByDefault;
                     const label = document.createElement('label');
                     label.htmlFor = checkbox.id;
                     label.textContent = `${goal.origem} → ${goal.destino}`;
@@ -1370,7 +1370,7 @@
                 setupBuyModal();
                 els.buyMinKeep.textContent = '1';
                 els.buyError.textContent = '';
-                renderGoalCheckboxList(state.drawnBuyGoals, 'buyGoalsList', 'buyGoalCheckbox');
+                renderGoalCheckboxList(state.drawnBuyGoals, 'buyGoalsList', 'buyGoalCheckbox', false);
                 els.buyModal.classList.add('active');
             }
 
