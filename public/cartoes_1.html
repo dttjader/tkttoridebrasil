@@ -292,18 +292,13 @@
         .both-ways .pill {
             display: inline-flex;
             align-items: center;
-            gap: 1mm;
-            padding: 0.35mm 1.8mm;
+            justify-content: center;
+            width: 4.4mm;
+            height: 4.4mm;
             border: 0.25mm solid var(--accent);
-            border-radius: 99mm;
+            border-radius: 50%;
             background: #fffdf7;
-            font-size: 3.7pt;
-            font-weight: 800;
-            letter-spacing: 0.16em;
-            text-transform: uppercase;
-            white-space: nowrap;
         }
-
         .both-ways svg { width: 2.2mm; height: 2.8mm; display: block; }
 
         .main-foot {
@@ -528,7 +523,8 @@
                 var both = el('div', 'both-ways');
                 var pill = el('span', 'pill');
                 pill.innerHTML = ARROWS_SVG;
-                pill.appendChild(document.createTextNode('Ida e volta'));
+                pill.setAttribute('title', 'Ida e volta');
+                pill.setAttribute('aria-label', 'Ida e volta');
                 both.appendChild(pill);
                 route.appendChild(both);
                 route.appendChild(originOnTop ? fDest : fOrigin);
