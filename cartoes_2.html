@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cartões de Metas - Ticket to Ride Brasil</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Ultra&family=Archivo:wght@400;600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #1f3a35;
+            --accent: #b8763a;
+            --accent-dark: #8a5726;
+            --bg: #e9dcb8;
+            --paper: #faf4e3;
+            --text: #2b2318;
+            --muted: #7c6b4d;
+            --border: #c9b788;
+
+            /* Meia carta tradicional (63,5 x 88,9 mm / 2), em paisagem */
+            --card-w: 63.5mm;
+            --card-h: 44.45mm;
+            --cols: 2;
+            --rows: 4;
+            /* Cada bilhete é ampliado ~154% para ocupar 98 x 68,6 mm (2 colunas x 4 linhas por A4) */
+            --scale: 1.5433;
+            --slot-w: 98mm;
+            --slot-h: 68.6mm;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Archivo', 'Segoe UI', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            padding: 16px;
+        }
+
+        /* ---------- Barra de controles (não imprime) ---------- */
+        .toolbar {
+            max-width: 900px;
+            margin: 0 auto 20px;
+            background: var(--paper);
+            border: 1px solid var(--border);
+            border-top: 5px solid var(--accent);
+            border-radius: 6px;
+            padding: 20px;
+            box-shadow: 0 6px 16px rgba(31, 58, 53, 0.18);
+        }
+
+        .toolbar h1 {
+            font-family: 'Ultra', Georgia, serif;
+            font-weight: 400;
+            font-size: 1.4rem;
+            color: var(--primary);
+            margin-bottom: 8px;
+        }
+
+        .toolbar p { color: var(--muted); font-size: 0.92rem; margin-bottom: 14px; }
+
+        .toolbar .row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 16px;
+            align-items: flex-end;
+        }
+
+        .toolbar label {
+            display: block;
+            font-size: 0.78rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--muted);
+            margin-bottom: 4px;
+        }
+
+        .toolbar select,
+        .toolbar input[type="file"] {
+            padding: 8px;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            background: #fffdf7;
+            font-family: inherit;
+            font-size: 0.95rem;
+        }
+
+        .check {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.92rem;
+            padding-bottom: 8px;
+        }
+
+        .check input { width: 18px; height: 18px; accent-color: var(--accent); }
+
+        .btn {
+            padding: 11px 20px;
+            border: none;
+            border-radius: 4px;
+            background: var(--primary);
+            color: #f4ecd8;
+            font-family: inherit;
+            font-weight: 700;
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            cursor: pointer;
+        }
+
+        .btn:hover { background: #345650; }
+
+        .status {
+            margin-top: 12px;
+            font-family: 'Space Mono', monospace;
+            font-size: 0.85rem;
+            color: var(--primary);
+        }
+
+        .error { color: #9c3b2e; font-weight: 700; }
+
+        /* ---------- Páginas A4 ---------- */
+        .page {
+            width: 210mm;
+            height: 297mm;
+            margin: 0 auto 20px;
+            background: #fff;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+            display: grid;
+            grid-template-columns: repeat(var(--cols), var(--slot-w));
+            grid-template-rows: repeat(var(--rows), var(--slot-h));
+            justify-content: center;   /* centraliza: margem lateral 7 mm */
+            align-content: center;     /* centraliza: margem vertical ~11 mm */
+            overflow: hidden;
+        }
+
+        /* ---------- Cartão = bilhete de trem ---------- */
+        .slot {
+            position: relative;
+            width: var(--slot-w);
+            height: var(--slot-h);
+            overflow: hidden;
+        }
+
+        /* linha de corte, desenhada por cima do bilhete */
+        .slot::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            border: 0.15mm dashed #9a9a9a;
+            z-index: 5;
+            pointer-events: none;
+        }
+
+        .no-guides .slot::after,
+        .slot.empty-slot::after { display: none; }
+
+        .card {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: var(--card-w);
+            height: var(--card-h);
+            padding: 1.6mm;
+            background: #fff;
+            transform: scale(var(--scale));
+            transform-origin: 0 0;
+        }
+
+        .ticket {
+            --stub: 15mm;
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: grid;
+            grid-template-columns: 1fr var(--stub);
+            border-radius: 1.6mm;
+            background: var(--paper);
+            border: 0.35mm solid var(--primary);
+            overflow: hidden;
+            /* entalhes semicirculares na linha de picote */
+            -webkit-mask:
+                radial-gradient(circle 1.5mm at calc(100% - var(--stub)) 0, transparent 97%, #000) top / 100% 51% no-repeat,
+                radial-gradient(circle 1.5mm at calc(100% - var(--stub)) 100%, transparent 97%, #000) bottom / 100% 51% no-repeat;
+            mask:
+                radial-gradient(circle 1.5mm at calc(100% - var(--stub)) 0, transparent 97%, #000) top / 100% 51% no-repeat,
+                radial-gradient(circle 1.5mm at calc(100% - var(--stub)) 100%, transparent 97%, #000) bottom / 100% 51% no-repeat;
+        }
+
+        /* ----- parte principal ----- */
+        .main {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+            background:
+                repeating-linear-gradient(135deg, rgba(31, 58, 53, 0.035) 0 0.3mm, transparent 0.3mm 1.2mm),
+                var(--paper);
+        }
+
+        .main-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: var(--primary);
+            color: #e9dcb8;
+            font-size: 4.6pt;
+            font-weight: 800;
+            letter-spacing: 0.16em;
+            text-transform: uppercase;
+            padding: 0.9mm 2.6mm;
+            border-bottom: 0.4mm solid var(--accent);
+        }
+
+        .main-head .num { font-family: 'Space Mono', monospace; letter-spacing: 0.06em; color: #d9a05c; }
+
+        .route {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            min-height: 0;
+            padding: 0 2.6mm;
+        }
+
+        .field { position: relative; z-index: 1; min-width: 0; }
+
+        /* mini mapa de fundo com a rota em linha reta */
+        .route { position: relative; }
+
+        .map-bg {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        .field .city,
+        .field .field-label {
+            text-shadow: 0 0 0.5mm var(--paper), 0 0 0.5mm var(--paper), 0 0 0.3mm var(--paper), 0 0 0.3mm var(--paper);
+        }
+
+        /* marcadores iguais aos do mapa: origem = ponto cheio, destino = ponto vazado */
+        .field-label::before {
+            content: "";
+            display: inline-block;
+            width: 1.1mm;
+            height: 1.1mm;
+            margin-right: 0.9mm;
+            border-radius: 50%;
+            border: 0.25mm solid var(--primary);
+            vertical-align: -0.1mm;
+        }
+
+        .field.origin .field-label::before { background: var(--primary); }
+        .field.destination .field-label::before { background: var(--paper); }
+
+        .field-label {
+            font-size: 3.8pt;
+            font-weight: 800;
+            letter-spacing: 0.2em;
+            text-transform: uppercase;
+            color: var(--accent-dark);
+            line-height: 1;
+            margin-bottom: 0.4mm;
+        }
+
+        .city {
+            font-family: 'Ultra', Georgia, serif;
+            color: var(--primary);
+            font-size: 9pt;            /* um nível abaixo; ajustado por JS para nunca quebrar */
+            line-height: 1.1;
+            white-space: nowrap;
+        }
+
+        /* indicador de ida e volta */
+        .both-ways {
+            display: flex;
+            align-items: center;
+            gap: 1.4mm;
+            position: relative;
+            z-index: 1;
+            margin: 1mm 0 1.1mm;
+            color: var(--accent-dark);
+        }
+
+        .both-ways .pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 1mm;
+            padding: 0.35mm 1.8mm;
+            border: 0.25mm solid var(--accent);
+            border-radius: 99mm;
+            background: #fffdf7;
+            font-size: 3.7pt;
+            font-weight: 800;
+            letter-spacing: 0.16em;
+            text-transform: uppercase;
+            white-space: nowrap;
+        }
+
+        .both-ways svg { width: 2.2mm; height: 2.8mm; display: block; }
+
+        .main-foot {
+            padding: 0.7mm 2.6mm 1.1mm;
+            font-size: 3.7pt;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+            color: var(--muted);
+            border-top: 0.2mm dashed var(--border);
+        }
+
+        /* ----- canhoto ----- */
+        .stub {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            padding: 1.6mm 1.2mm 1.6mm;
+            background: #f1e6c8;
+            border-left: 0.3mm dashed var(--primary);
+            text-align: center;
+        }
+
+        .stub-title {
+            font-size: 3.7pt;
+            font-weight: 800;
+            letter-spacing: 0.18em;
+            text-transform: uppercase;
+            color: var(--accent-dark);
+        }
+
+        .stub-points { line-height: 1; }
+
+        .stub-points b {
+            display: block;
+            font-family: 'Ultra', Georgia, serif;
+            font-weight: 400;
+            font-size: 19pt;
+            color: var(--primary);
+        }
+
+        .stub-points small {
+            display: block;
+            margin-top: 0.5mm;
+            font-size: 4pt;
+            font-weight: 800;
+            letter-spacing: 0.2em;
+            text-transform: uppercase;
+            color: var(--accent-dark);
+        }
+
+        .barcode {
+            width: 100%;
+            height: 5.2mm;
+            background:
+                repeating-linear-gradient(90deg,
+                    var(--text) 0 0.25mm, transparent 0.25mm 0.5mm,
+                    var(--text) 0.5mm 1mm, transparent 1mm 1.2mm,
+                    var(--text) 1.2mm 1.4mm, transparent 1.4mm 1.9mm,
+                    var(--text) 1.9mm 2.5mm, transparent 2.5mm 2.7mm);
+        }
+
+
+        /* ---------- Impressão ---------- */
+        @page { size: A4 portrait; margin: 0; }
+
+        @media print {
+            html, body { background: #fff; padding: 0; margin: 0; }
+            .toolbar { display: none !important; }
+            .page {
+                margin: 0;
+                box-shadow: none;
+                break-after: page;
+                page-break-after: always;
+            }
+            .page:last-child { break-after: auto; page-break-after: auto; }
+            * {
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+        }
+
+        @media (max-width: 800px) {
+            .page { transform-origin: top left; }
+        }
+    </style>
+</head>
+<body>
+    <div class="toolbar">
+        <h1>🚂 Cartões de Metas</h1>
+        <p>
+            Bilhete de 98 × 68,6 mm (proporção de meia carta de baralho) · 8 cartões por folha A4 (2 × 4).
+            Imprima em 100% / "Tamanho real", sem ajustar à página, e recorte pelas linhas tracejadas.
+        </p>
+        <div class="row">
+            <div>
+                <label for="sortBy">Ordenar por</label>
+                <select id="sortBy">
+                    <option value="csv">Ordem do CSV</option>
+                    <option value="points-desc">Pontos (maior primeiro)</option>
+                    <option value="points-asc">Pontos (menor primeiro)</option>
+                    <option value="origin">Origem (A-Z)</option>
+                </select>
+            </div>
+            <div class="check">
+                <input type="checkbox" id="guides" checked>
+                <label for="guides" style="margin:0;text-transform:none;letter-spacing:0;font-size:0.92rem;color:var(--text);">Linhas de corte</label>
+            </div>
+            <div id="fileBox" class="hidden" style="display:none;">
+                <label for="csvFile">Carregar rotas.csv</label>
+                <input type="file" id="csvFile" accept=".csv,text/csv">
+            </div>
+            <button class="btn" id="btnPrint">🖨️ Imprimir</button>
+        </div>
+        <div class="status" id="status">Carregando...</div>
+    </div>
+
+    <div id="pages"></div>
+
+    <script src="mapa-dados.js"></script>
+    <script>
+        (function () {
+            'use strict';
+
+            var CARDS_PER_PAGE = 8; // 2 colunas x 4 linhas
+            var goals = [];
+
+            var elPages = document.getElementById('pages');
+            var elStatus = document.getElementById('status');
+            var elSort = document.getElementById('sortBy');
+            var elGuides = document.getElementById('guides');
+            var elFileBox = document.getElementById('fileBox');
+
+            function parseLine(line, delimiter) {
+                var result = [], current = '', inQuotes = false;
+                for (var i = 0; i < line.length; i++) {
+                    var ch = line[i];
+                    if (ch === '"') {
+                        if (inQuotes && line[i + 1] === '"') { current += '"'; i++; }
+                        else { inQuotes = !inQuotes; }
+                    } else if (ch === delimiter && !inQuotes) {
+                        result.push(current); current = '';
+                    } else {
+                        current += ch;
+                    }
+                }
+                result.push(current);
+                return result;
+            }
+
+            // Mesmo critério do app principal: meta = 1 => meta (bilhete); pontos = tamanho
+            function parseGoals(text) {
+                var cleaned = text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+                var delimiter = cleaned.indexOf(';') >= 0 ? ';' : ',';
+                var lines = cleaned.split('\n').filter(function (l) { return l.trim() !== ''; });
+                if (lines.length < 2) throw new Error('CSV vazio ou sem dados.');
+                var headers = parseLine(lines[0], delimiter).map(function (h) { return h.trim().toLowerCase(); });
+                var idx = {
+                    origem: headers.indexOf('origem'),
+                    destino: headers.indexOf('destino'),
+                    tamanho: headers.indexOf('tamanho'),
+                    meta: headers.indexOf('meta')
+                };
+                if (idx.origem < 0 || idx.destino < 0 || idx.tamanho < 0 || idx.meta < 0) {
+                    throw new Error('Cabeçalhos obrigatórios: origem, destino, tamanho, meta.');
+                }
+                var out = [];
+                for (var i = 1; i < lines.length; i++) {
+                    var c = parseLine(lines[i], delimiter);
+                    if ((parseInt((c[idx.meta] || '').trim(), 10) || 0) !== 1) continue;
+                    var origem = (c[idx.origem] || '').trim();
+                    var destino = (c[idx.destino] || '').trim();
+                    if (!origem || !destino) continue;
+                    var tamanho = parseInt(c[idx.tamanho], 10) || 0;
+                    out.push({ origem: origem, destino: destino, tamanho: tamanho, points: tamanho, order: out.length });
+                }
+                return out;
+            }
+
+            function el(tag, cls, text) {
+                var n = document.createElement(tag);
+                if (cls) n.className = cls;
+                if (text !== undefined) n.textContent = text;
+                return n;
+            }
+
+            function pad3(n) { return ('000' + n).slice(-3); }
+
+            var ARROWS_SVG =
+                '<svg viewBox="0 0 8 10" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+                '<path d="M4 1v8"/><path d="M1.5 3.5 4 1l2.5 2.5"/><path d="M1.5 6.5 4 9l2.5-2.5"/></svg>';
+
+            function buildField(label, name, kind) {
+                var f = el('div', 'field ' + kind);
+                f.appendChild(el('div', 'field-label', label));
+                f.appendChild(el('div', 'city', name));
+                return f;
+            }
+
+            function buildCard(g) {
+                var slot = el('div', 'slot');
+                var card = el('div', 'card');
+                card._goal = g;
+                var ticket = el('div', 'ticket');
+
+                var main = el('div', 'main');
+                var head = el('div', 'main-head');
+                head.appendChild(el('span', '', 'Ticket to Ride Brasil'));
+                head.appendChild(el('span', 'num', 'Nº ' + pad3(g.order + 1)));
+                main.appendChild(head);
+
+                var route = el('div', 'route');
+                // Norte em cima, sul embaixo (como no mapa). Os ícones ficam com o papel de cada cidade:
+                // ponto cheio = origem, ponto vazado = destino.
+                var M = window.TTR_MAP;
+                var ca = M && M.find(g.origem), cb = M && M.find(g.destino);
+                var originOnTop = !(ca && cb) || ca.y <= cb.y;
+                var fOrigin = buildField('Origem', g.origem, 'origin');
+                var fDest = buildField('Destino', g.destino, 'destination');
+                route.appendChild(originOnTop ? fOrigin : fDest);
+                var both = el('div', 'both-ways');
+                var pill = el('span', 'pill');
+                pill.innerHTML = ARROWS_SVG;
+                pill.appendChild(document.createTextNode('Ida e volta'));
+                both.appendChild(pill);
+                route.appendChild(both);
+                route.appendChild(originOnTop ? fDest : fOrigin);
+                main.appendChild(route);
+
+                main.appendChild(el('div', 'main-foot', 'Bilhete de destino · Classe única'));
+
+                var stub = el('div', 'stub');
+                stub.appendChild(el('div', 'stub-title', 'Meta'));
+                var pts = el('div', 'stub-points');
+                pts.appendChild(el('b', '', String(g.points)));
+                pts.appendChild(el('small', '', 'pontos'));
+                stub.appendChild(pts);
+                stub.appendChild(el('div', 'barcode'));
+
+                ticket.appendChild(main);
+                ticket.appendChild(stub);
+                card.appendChild(ticket);
+                slot.appendChild(card);
+                return slot;
+            }
+
+            /* ---- mini mapa: rota em linha reta (dados em mapa-dados.js) ---- */
+            var SVGNS = 'http://www.w3.org/2000/svg';
+
+            function svgEl(tag, attrs, parent) {
+                var n = document.createElementNS(SVGNS, tag);
+                Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, attrs[k]); });
+                if (parent) parent.appendChild(n);
+                return n;
+            }
+
+            function ensureDefs() {
+                var M = window.TTR_MAP;
+                if (!M || document.getElementById('ttr-defs')) return;
+                var host = svgEl('svg', { id: 'ttr-defs', width: 0, height: 0, 'aria-hidden': 'true' });
+                host.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
+                var defs = svgEl('defs', {}, host);
+                svgEl('path', { id: 'ttr-others', d: M.others }, defs);
+                svgEl('path', { id: 'ttr-brazil', d: M.brazil }, defs);
+                document.body.appendChild(host);
+            }
+
+            function drawMaps() {
+                var M = window.TTR_MAP;
+                if (!M) return;
+                ensureDefs();
+                document.querySelectorAll('.card').forEach(function (card) {
+                    var g = card._goal;
+                    if (!g) return;
+                    var route = card.querySelector('.route');
+                    var old = route.querySelector('.map-bg');
+                    if (old) old.remove();
+                    var a = M.find(g.origem), b = M.find(g.destino);
+                    var W = route.clientWidth, H = route.clientHeight;
+                    if (!a || !b || !W || !H) return;
+
+                    // janela centrada na rota, com contexto mínimo para ver a geografia
+                    var asp = W / H;
+                    var cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
+                    var w = Math.max(Math.abs(a.x - b.x) * 1.9, Math.abs(a.y - b.y) * 1.9 * asp, 200);
+                    var h = w / asp;
+                    var k = w / W; // unidades do mapa por pixel
+
+                    var vx = cx - w / 2 - w * 0.16;
+                    var svg = svgEl('svg', {
+                        'class': 'map-bg',
+                        viewBox: vx + ' ' + (cy - h / 2) + ' ' + w + ' ' + h,
+                        preserveAspectRatio: 'xMidYMid meet',
+                        'aria-hidden': 'true'
+                    });
+                    var land = { stroke: 'rgba(31,58,53,0.38)', 'stroke-width': 0.7 * k, 'stroke-linejoin': 'round' };
+                    var o = svgEl('g', Object.assign({ fill: 'rgba(31,58,53,0.055)' }, land), svg);
+                    svgEl('use', { href: '#ttr-others' }, o);
+                    var br = svgEl('g', Object.assign({ fill: 'rgba(184,118,58,0.14)' }, land), svg);
+                    svgEl('use', { href: '#ttr-brazil' }, br);
+
+                    // linha reta entre as cidades + marcadores
+                    svgEl('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: '#8a5726', 'stroke-width': 1.9 * k, 'stroke-linecap': 'round', 'stroke-dasharray': (4.5 * k) + ' ' + (3 * k) }, svg);
+                    svgEl('circle', { cx: a.x, cy: a.y, r: 3.4 * k, fill: '#1f3a35', stroke: '#faf4e3', 'stroke-width': 1 * k }, svg);
+                    svgEl('circle', { cx: b.x, cy: b.y, r: 3.4 * k, fill: '#faf4e3', stroke: '#1f3a35', 'stroke-width': 1.5 * k }, svg);
+
+                    route.insertBefore(svg, route.firstChild);
+                });
+            }
+
+            // Reduz a fonte do nome da cidade só o necessário para caber em uma linha
+            function fitCities() {
+                var MIN = 5;
+                document.querySelectorAll('.city').forEach(function (c) {
+                    c.style.fontSize = '';
+                    var size = parseFloat(getComputedStyle(c).fontSize) * 0.75; // px -> pt
+                    var box = c.parentElement.clientWidth;
+                    while (c.scrollWidth > box + 0.5 && size > MIN) {
+                        size -= 0.2;
+                        c.style.fontSize = size + 'pt';
+                    }
+                });
+            }
+
+            function sorted() {
+                var list = goals.slice();
+                var mode = elSort.value;
+                if (mode === 'points-desc') list.sort(function (a, b) { return b.points - a.points || a.order - b.order; });
+                else if (mode === 'points-asc') list.sort(function (a, b) { return a.points - b.points || a.order - b.order; });
+                else if (mode === 'origin') list.sort(function (a, b) { return a.origem.localeCompare(b.origem, 'pt-BR') || a.destino.localeCompare(b.destino, 'pt-BR'); });
+                else list.sort(function (a, b) { return a.order - b.order; });
+                return list;
+            }
+
+            function render() {
+                elPages.innerHTML = '';
+                var list = sorted();
+                var totalPages = Math.ceil(list.length / CARDS_PER_PAGE);
+                for (var p = 0; p < totalPages; p++) {
+                    var page = el('div', 'page');
+                    var slice = list.slice(p * CARDS_PER_PAGE, (p + 1) * CARDS_PER_PAGE);
+                    slice.forEach(function (g) { page.appendChild(buildCard(g)); });
+                    for (var k = slice.length; k < CARDS_PER_PAGE; k++) page.appendChild(el('div', 'slot empty-slot'));
+                    elPages.appendChild(page);
+                }
+                document.body.classList.toggle('no-guides', !elGuides.checked);
+                elStatus.className = 'status';
+                elStatus.textContent = list.length + ' cartões · ' + totalPages + ' página(s) A4';
+                fitCities();
+                drawMaps();
+                if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { fitCities(); drawMaps(); });
+            }
+
+            function load(text) {
+                try {
+                    goals = parseGoals(text);
+                    if (goals.length === 0) throw new Error('Nenhuma meta (meta = 1) encontrada no CSV.');
+                    render();
+                } catch (e) {
+                    elPages.innerHTML = '';
+                    elStatus.className = 'status error';
+                    elStatus.textContent = e.message;
+                }
+            }
+
+            function showFilePicker(msg) {
+                elFileBox.style.display = 'block';
+                elStatus.className = 'status error';
+                elStatus.textContent = msg;
+            }
+
+            document.getElementById('btnPrint').addEventListener('click', function () { fitCities(); drawMaps(); window.print(); });
+            elSort.addEventListener('change', function () { if (goals.length) render(); });
+            elGuides.addEventListener('change', function () { document.body.classList.toggle('no-guides', !elGuides.checked); });
+            document.getElementById('csvFile').addEventListener('change', function (e) {
+                var f = e.target.files[0];
+                if (!f) return;
+                var r = new FileReader();
+                r.onload = function (ev) { load(ev.target.result); };
+                r.readAsText(f);
+            });
+
+            fetch('rotas.csv')
+                .then(function (res) {
+                    if (!res.ok) throw new Error('HTTP ' + res.status);
+                    return res.text();
+                })
+                .then(load)
+                .catch(function () {
+                    showFilePicker('Não foi possível carregar rotas.csv automaticamente. Selecione o arquivo manualmente.');
+                });
+        })();
+    </script>
+</body>
+</html>
