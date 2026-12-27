@@ -133,13 +133,13 @@
             overflow: hidden;
         }
 
-        /* ---------- Cartão ---------- */
+        /* ---------- Cartão = bilhete de trem ---------- */
         .card {
             position: relative;
             width: var(--card-w);
             height: var(--card-h);
-            padding: 2.2mm;
-            background: var(--paper);
+            padding: 1.6mm;
+            background: #fff;
             /* linha de corte */
             outline: 0.15mm dashed #9a9a9a;
             outline-offset: -0.15mm;
@@ -148,101 +148,174 @@
 
         .no-guides .card { outline: none; }
 
-        .card-inner {
+        .ticket {
+            --stub: 15mm;
             position: relative;
             width: 100%;
             height: 100%;
-            border: 0.45mm solid var(--primary);
-            border-radius: 2mm;
-            outline: 0.2mm solid var(--accent);
-            outline-offset: -1.1mm;
+            display: grid;
+            grid-template-columns: 1fr var(--stub);
+            border-radius: 1.6mm;
+            background: var(--paper);
+            border: 0.35mm solid var(--primary);
+            overflow: hidden;
+            /* entalhes semicirculares na linha de picote */
+            -webkit-mask:
+                radial-gradient(circle 1.5mm at calc(100% - var(--stub)) 0, transparent 97%, #000) top / 100% 51% no-repeat,
+                radial-gradient(circle 1.5mm at calc(100% - var(--stub)) 100%, transparent 97%, #000) bottom / 100% 51% no-repeat;
+            mask:
+                radial-gradient(circle 1.5mm at calc(100% - var(--stub)) 0, transparent 97%, #000) top / 100% 51% no-repeat,
+                radial-gradient(circle 1.5mm at calc(100% - var(--stub)) 100%, transparent 97%, #000) bottom / 100% 51% no-repeat;
+        }
+
+        /* ----- parte principal ----- */
+        .main {
+            position: relative;
             display: flex;
             flex-direction: column;
-            padding: 2mm 3mm 2.2mm;
+            min-width: 0;
             background:
-                radial-gradient(circle at 100% 0%, rgba(184, 118, 58, 0.10), transparent 60%),
+                repeating-linear-gradient(135deg, rgba(31, 58, 53, 0.035) 0 0.3mm, transparent 0.3mm 1.2mm),
                 var(--paper);
         }
 
-        .card-head {
+        .main-head {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            font-size: 5.2pt;
+            background: var(--primary);
+            color: #e9dcb8;
+            font-size: 4.6pt;
             font-weight: 800;
-            letter-spacing: 0.14em;
+            letter-spacing: 0.16em;
             text-transform: uppercase;
-            color: var(--accent-dark);
-            padding-bottom: 1mm;
-            border-bottom: 0.2mm dashed var(--accent);
+            padding: 0.9mm 2.6mm;
+            border-bottom: 0.4mm solid var(--accent);
         }
 
-        .card-body {
+        .main-head .num { font-family: 'Space Mono', monospace; letter-spacing: 0.06em; color: #d9a05c; }
+
+        .route {
             flex: 1;
             display: flex;
             flex-direction: column;
             justify-content: center;
-            align-items: center;
-            text-align: center;
-            gap: 0.4mm;
             min-height: 0;
-            padding-right: 11mm;   /* reserva espaço para o selo de pontos */
+            padding: 0 2.6mm;
+        }
+
+        .field { min-width: 0; }
+
+        .field-label {
+            font-size: 3.8pt;
+            font-weight: 800;
+            letter-spacing: 0.2em;
+            text-transform: uppercase;
+            color: var(--accent-dark);
+            line-height: 1;
+            margin-bottom: 0.4mm;
         }
 
         .city {
             font-family: 'Ultra', Georgia, serif;
             color: var(--primary);
-            line-height: 1.05;
-            font-size: 11pt;
-            max-width: 100%;
-            overflow-wrap: anywhere;
+            font-size: 9pt;            /* um nível abaixo; ajustado por JS para nunca quebrar */
+            line-height: 1.1;
+            white-space: nowrap;
         }
 
-        .city.long { font-size: 9pt; }
-        .city.xlong { font-size: 7.6pt; }
-
-        .arrow {
-            color: var(--accent);
-            font-size: 9pt;
-            line-height: 1;
+        /* indicador de ida e volta */
+        .both-ways {
+            display: flex;
+            align-items: center;
+            gap: 1.4mm;
+            margin: 1mm 0 1.1mm;
+            color: var(--accent-dark);
         }
 
-        .points {
-            position: absolute;
-            right: 2.6mm;
-            bottom: 2.6mm;
-            width: 11mm;
-            height: 11mm;
-            border-radius: 50%;
-            background: var(--primary);
-            color: #f4ecd8;
-            border: 0.5mm solid var(--accent);
+        .both-ways::before,
+        .both-ways::after {
+            content: "";
+            flex: 1;
+            border-top: 0.25mm dashed var(--accent);
+        }
+
+        .both-ways .pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 1mm;
+            padding: 0.35mm 1.8mm;
+            border: 0.25mm solid var(--accent);
+            border-radius: 99mm;
+            background: #fffdf7;
+            font-size: 3.7pt;
+            font-weight: 800;
+            letter-spacing: 0.16em;
+            text-transform: uppercase;
+            white-space: nowrap;
+        }
+
+        .both-ways svg { width: 2.2mm; height: 2.8mm; display: block; }
+
+        .main-foot {
+            padding: 0.7mm 2.6mm 1.1mm;
+            font-size: 3.7pt;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+            color: var(--muted);
+            border-top: 0.2mm dashed var(--border);
+        }
+
+        /* ----- canhoto ----- */
+        .stub {
+            position: relative;
             display: flex;
             flex-direction: column;
             align-items: center;
-            justify-content: center;
-            line-height: 1;
+            justify-content: space-between;
+            padding: 1.6mm 1.2mm 1.6mm;
+            background: #f1e6c8;
+            border-left: 0.3mm dashed var(--primary);
+            text-align: center;
         }
 
-        .points b {
-            font-family: 'Space Mono', monospace;
-            font-size: 14pt;
-            font-weight: 700;
+        .stub-title {
+            font-size: 3.7pt;
+            font-weight: 800;
+            letter-spacing: 0.18em;
+            text-transform: uppercase;
+            color: var(--accent-dark);
         }
 
-        .points small {
+        .stub-points { line-height: 1; }
+
+        .stub-points b {
+            display: block;
+            font-family: 'Ultra', Georgia, serif;
+            font-weight: 400;
+            font-size: 19pt;
+            color: var(--primary);
+        }
+
+        .stub-points small {
+            display: block;
+            margin-top: 0.5mm;
             font-size: 4pt;
-            letter-spacing: 0.12em;
+            font-weight: 800;
+            letter-spacing: 0.2em;
             text-transform: uppercase;
-            margin-top: 0.3mm;
-            color: #d9a05c;
+            color: var(--accent-dark);
         }
 
-        .card-foot {
-            font-size: 4.8pt;
-            color: var(--muted);
-            letter-spacing: 0.08em;
-            text-transform: uppercase;
+        .barcode {
+            width: 100%;
+            height: 5.2mm;
+            background:
+                repeating-linear-gradient(90deg,
+                    var(--text) 0 0.25mm, transparent 0.25mm 0.5mm,
+                    var(--text) 0.5mm 1mm, transparent 1mm 1.2mm,
+                    var(--text) 1.2mm 1.4mm, transparent 1.4mm 1.9mm,
+                    var(--text) 1.9mm 2.5mm, transparent 2.5mm 2.7mm);
         }
 
         .empty-slot { outline: none; background: transparent; }
@@ -362,12 +435,6 @@
                 return out;
             }
 
-            function cityClass(name) {
-                if (name.length > 24) return 'city xlong';
-                if (name.length > 15) return 'city long';
-                return 'city';
-            }
-
             function el(tag, cls, text) {
                 var n = document.createElement(tag);
                 if (cls) n.className = cls;
@@ -375,29 +442,68 @@
                 return n;
             }
 
+            function pad3(n) { return ('000' + n).slice(-3); }
+
+            var ARROWS_SVG =
+                '<svg viewBox="0 0 8 10" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+                '<path d="M4 1v8"/><path d="M1.5 3.5 4 1l2.5 2.5"/><path d="M1.5 6.5 4 9l2.5-2.5"/></svg>';
+
+            function buildField(label, name) {
+                var f = el('div', 'field');
+                f.appendChild(el('div', 'field-label', label));
+                f.appendChild(el('div', 'city', name));
+                return f;
+            }
+
             function buildCard(g) {
                 var card = el('div', 'card');
-                var inner = el('div', 'card-inner');
+                var ticket = el('div', 'ticket');
 
-                var head = el('div', 'card-head');
-                head.appendChild(el('span', '', 'Bilhete de Destino'));
-                head.appendChild(el('span', '', 'Brasil'));
+                var main = el('div', 'main');
+                var head = el('div', 'main-head');
+                head.appendChild(el('span', '', 'Ticket to Ride Brasil'));
+                head.appendChild(el('span', 'num', 'Nº ' + pad3(g.order + 1)));
+                main.appendChild(head);
 
-                var body = el('div', 'card-body');
-                body.appendChild(el('div', cityClass(g.origem), g.origem));
-                body.appendChild(el('div', 'arrow', '▼'));
-                body.appendChild(el('div', cityClass(g.destino), g.destino));
+                var route = el('div', 'route');
+                route.appendChild(buildField('Origem', g.origem));
+                var both = el('div', 'both-ways');
+                var pill = el('span', 'pill');
+                pill.innerHTML = ARROWS_SVG;
+                pill.appendChild(document.createTextNode('Ida e volta'));
+                both.appendChild(pill);
+                route.appendChild(both);
+                route.appendChild(buildField('Destino', g.destino));
+                main.appendChild(route);
 
-                var pts = el('div', 'points');
+                main.appendChild(el('div', 'main-foot', 'Bilhete de destino · Classe única'));
+
+                var stub = el('div', 'stub');
+                stub.appendChild(el('div', 'stub-title', 'Meta'));
+                var pts = el('div', 'stub-points');
                 pts.appendChild(el('b', '', String(g.points)));
                 pts.appendChild(el('small', '', 'pontos'));
+                stub.appendChild(pts);
+                stub.appendChild(el('div', 'barcode'));
 
-                inner.appendChild(head);
-                inner.appendChild(body);
-                inner.appendChild(el('div', 'card-foot', 'Ticket to Ride Brasil'));
-                inner.appendChild(pts);
-                card.appendChild(inner);
+                ticket.appendChild(main);
+                ticket.appendChild(stub);
+                card.appendChild(ticket);
                 return card;
+            }
+
+            // Reduz a fonte do nome da cidade só o necessário para caber em uma linha
+            function fitCities() {
+                var MIN = 5;
+                document.querySelectorAll('.city').forEach(function (c) {
+                    c.style.fontSize = '';
+                    var size = parseFloat(getComputedStyle(c).fontSize) * 0.75; // px -> pt
+                    var box = c.parentElement.clientWidth;
+                    while (c.scrollWidth > box + 0.5 && size > MIN) {
+                        size -= 0.2;
+                        c.style.fontSize = size + 'pt';
+                    }
+                });
             }
 
             function sorted() {
@@ -424,6 +530,8 @@
                 document.body.classList.toggle('no-guides', !elGuides.checked);
                 elStatus.className = 'status';
                 elStatus.textContent = list.length + ' cartões · ' + totalPages + ' página(s) A4';
+                fitCities();
+                if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitCities);
             }
 
             function load(text) {
@@ -444,7 +552,7 @@
                 elStatus.textContent = msg;
             }
 
-            document.getElementById('btnPrint').addEventListener('click', function () { window.print(); });
+            document.getElementById('btnPrint').addEventListener('click', function () { fitCities(); window.print(); });
             elSort.addEventListener('change', function () { if (goals.length) render(); });
             elGuides.addEventListener('change', function () { document.body.classList.toggle('no-guides', !elGuides.checked); });
             document.getElementById('csvFile').addEventListener('change', function (e) {
