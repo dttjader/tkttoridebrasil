@@ -364,6 +364,56 @@
             background: rgba(184, 118, 58, 0.12);
         }
 
+        th.player-col, td.owner-cell {
+            text-align: center;
+            min-width: 72px;
+            white-space: nowrap;
+        }
+
+        td.owner-cell input[type="radio"] {
+            width: 20px;
+            height: 20px;
+            accent-color: var(--accent);
+            cursor: pointer;
+            margin: 0;
+            vertical-align: middle;
+        }
+
+        .partial-scores {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        .partial-score-item {
+            flex: 1;
+            min-width: 140px;
+            padding: 10px 14px;
+            background: #fffdf7;
+            border: 1px solid var(--border);
+            border-left: 4px solid var(--accent);
+            border-radius: 4px;
+        }
+
+        .partial-score-name {
+            font-size: 0.8rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--text-muted);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .partial-score-value {
+            font-family: var(--font-mono);
+            font-size: 1.4rem;
+            font-weight: 700;
+            color: var(--primary);
+        }
+
         select.route-owner {
             width: 100%;
             padding: 8px;
@@ -691,21 +741,15 @@
 
                 <hr style="margin: 24px 0; border: none; border-top: 1px solid var(--border);">
 
+                <h2>Pontuação Parcial (rotas)</h2>
+                <div id="partialScores" class="partial-scores"></div>
+
                 <h2>Acompanhar Rotas</h2>
                 <label for="routeSearch">Buscar rota</label>
                 <input type="text" id="routeSearch" placeholder="Digite origem ou destino...">
                 <div class="table-wrapper">
                     <table id="routesTable">
-                        <thead>
-                            <tr>
-                                <th>Origem</th>
-                                <th>Destino</th>
-                                <th>Tamanho</th>
-                                <th>Pontos</th>
-                                <th>Cor</th>
-                                <th>Dono</th>
-                            </tr>
-                        </thead>
+                        <thead id="routesTableHead"></thead>
                         <tbody id="routesTableBody"></tbody>
                     </table>
                 </div>
@@ -845,7 +889,9 @@
                 btnExportJSON: document.getElementById('btnExportJSON'),
                 btnFinishGame: document.getElementById('btnFinishGame'),
                 routeSearch: document.getElementById('routeSearch'),
+                routesTableHead: document.getElementById('routesTableHead'),
                 routesTableBody: document.getElementById('routesTableBody'),
+                partialScores: document.getElementById('partialScores'),
                 gameStatus: document.getElementById('gameStatus'),
                 deckCount: document.getElementById('deckCount'),
                 buyModal: document.getElementById('buyModal'),
@@ -1197,11 +1243,42 @@
             function renderGamePanel() {
                 els.gameStatus.textContent = `Partida em andamento • ${state.players.length} jogadores`;
                 els.deckCount.textContent = `Metas no baralho: ${state.ticketsPool.length}`;
+                updateBoardPoints();
+                renderPartialScores();
                 renderRoutesTable();
+            }
+
+            function renderPartialScores() {
+                els.partialScores.innerHTML = '';
+                state.players.forEach(p => {
+                    const item = document.createElement('div');
+                    item.className = 'partial-score-item';
+                    const name = document.createElement('div');
+                    name.className = 'partial-score-name';
+                    name.textContent = p.name;
+                    const value = document.createElement('div');
+                    value.className = 'partial-score-value';
+                    value.textContent = `${p.boardPoints} pts`;
+                    item.appendChild(name);
+                    item.appendChild(value);
+                    els.partialScores.appendChild(item);
+                });
             }
 
             function renderRoutesTable() {
                 const search = els.routeSearch.value.trim().toLowerCase();
+
+                els.routesTableHead.innerHTML = `
+                    <tr>
+                        <th>Origem</th>
+                        <th>Destino</th>
+                        <th>Tamanho</th>
+                        <th>Pontos</th>
+                        <th>Cor</th>
+                        ${state.players.map(p => `<th class="player-col">${escapeHtml(p.name)}</th>`).join('')}
+                    </tr>
+                `;
+
                 els.routesTableBody.innerHTML = '';
                 state.boardRoutes.forEach(route => {
                     if (search && !route.origem.toLowerCase().includes(search) && !route.destino.toLowerCase().includes(search)) {
@@ -1214,12 +1291,11 @@
                         <td>${route.tamanho}</td>
                         <td>${route.points}</td>
                         <td>${renderColorCell(route.cor)}</td>
-                        <td>
-                            <select class="route-owner" data-route-id="${route.id}">
-                                <option value="">Sem dono</option>
-                                ${state.players.map(p => `<option value="${p.id}" ${state.routeOwners[route.id] === p.id ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}
-                            </select>
-                        </td>
+                        ${state.players.map(p => `
+                            <td class="owner-cell">
+                                <input type="radio" name="owner_${route.id}" value="${p.id}" data-route-id="${route.id}" title="${escapeHtml(p.name)}" ${state.routeOwners[route.id] === p.id ? 'checked' : ''}>
+                            </td>
+                        `).join('')}
                     `;
                     els.routesTableBody.appendChild(tr);
                 });
@@ -1227,16 +1303,19 @@
             }
 
             function bindRouteOwnerChanges() {
-                document.querySelectorAll('.route-owner').forEach(select => {
-                    select.addEventListener('change', (e) => {
+                document.querySelectorAll('td.owner-cell input[type="radio"]').forEach(radio => {
+                    // Clicar de novo no jogador já selecionado remove o dono da rota
+                    radio.addEventListener('click', (e) => {
                         const routeId = e.target.dataset.routeId;
-                        const value = e.target.value;
-                        if (value) {
-                            state.routeOwners[routeId] = value;
-                        } else {
+                        const playerId = e.target.value;
+                        if (state.routeOwners[routeId] === playerId) {
                             delete state.routeOwners[routeId];
+                            e.target.checked = false;
+                        } else {
+                            state.routeOwners[routeId] = playerId;
                         }
                         updateBoardPoints();
+                        renderPartialScores();
                     });
                 });
             }
