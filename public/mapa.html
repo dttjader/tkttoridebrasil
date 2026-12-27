@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mapa das Rotas - Ticket to Ride Brasil</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Ultra&family=Archivo:wght@400;600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #1f3a35;
+            --accent: #b8763a;
+            --accent-dark: #8a5726;
+            --bg: #e9dcb8;
+            --paper: #faf4e3;
+            --text: #2b2318;
+            --muted: #7c6b4d;
+            --border: #c9b788;
+            --sea: #cfdad3;
+            --land: #efe6cc;
+            --brazil: #f8f1da;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Archivo', 'Segoe UI', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            padding: 16px;
+        }
+
+        h1 {
+            font-family: 'Ultra', Georgia, serif;
+            font-weight: 400;
+            font-size: 1.6rem;
+            color: var(--primary);
+            text-align: center;
+            margin-bottom: 4px;
+        }
+
+        .sub { text-align: center; color: var(--muted); font-size: 0.9rem; margin-bottom: 16px; }
+
+        .layout {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: 280px 1fr;
+            gap: 16px;
+            align-items: start;
+        }
+
+        .panel, .map-card {
+            background: var(--paper);
+            border: 1px solid var(--border);
+            border-top: 5px solid var(--accent);
+            border-radius: 6px;
+            box-shadow: 0 6px 16px rgba(31, 58, 53, 0.18);
+        }
+
+        .panel { padding: 18px; position: sticky; top: 16px; }
+
+        .panel h2 {
+            font-family: 'Ultra', Georgia, serif;
+            font-weight: 400;
+            font-size: 0.95rem;
+            color: var(--primary);
+            margin: 0 0 10px;
+            padding-bottom: 6px;
+            border-bottom: 2px dashed var(--border);
+        }
+
+        .panel h2:not(:first-child) { margin-top: 18px; }
+
+        .check {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.92rem;
+            margin-bottom: 6px;
+            cursor: pointer;
+        }
+
+        .check input { width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; }
+
+        .swatch {
+            width: 14px;
+            height: 14px;
+            border-radius: 3px;
+            border: 1px solid rgba(0, 0, 0, 0.45);
+            flex-shrink: 0;
+        }
+
+        .colors { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; }
+
+        .mini-btns { display: flex; gap: 8px; margin: 4px 0 6px; }
+
+        .mini-btns button {
+            flex: 1;
+            padding: 6px;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            background: #fffdf7;
+            font: inherit;
+            font-size: 0.78rem;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .panel input[type="text"] {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            background: #fffdf7;
+            font: inherit;
+        }
+
+        .stats {
+            font-family: 'Space Mono', monospace;
+            font-size: 0.78rem;
+            color: var(--primary);
+            margin-top: 14px;
+            line-height: 1.6;
+        }
+
+        .error { color: #9c3b2e; font-weight: 700; font-size: 0.88rem; margin-top: 10px; }
+        .hidden { display: none; }
+
+        .map-card { padding: 12px; position: relative; }
+
+        svg#map {
+            display: block;
+            width: 100%;
+            height: auto;
+            background: var(--sea);
+            border-radius: 4px;
+            border: 1px solid var(--border);
+            touch-action: none;
+            cursor: grab;
+        }
+
+        svg#map.dragging { cursor: grabbing; }
+
+        .land-others { fill: var(--land); stroke: #b3a47a; stroke-width: 0.8; stroke-linejoin: round; }
+        .land-brazil { fill: var(--brazil); stroke: #8c7c52; stroke-width: 1.1; stroke-linejoin: round; }
+
+        .route { fill: none; stroke-linecap: butt; cursor: pointer; }
+        .route-casing { fill: none; stroke: rgba(20, 20, 20, 0.55); stroke-linecap: butt; pointer-events: none; }
+        .route.dim, .route-casing.dim { opacity: 0.12; }
+        .route.hl { filter: drop-shadow(0 0 2px rgba(0,0,0,0.9)); }
+
+        .goal { fill: none; stroke: #7b3fa0; stroke-dasharray: 2 2.2; stroke-linecap: round; opacity: 0.8; cursor: pointer; }
+        .goal.hl { stroke-width: 2.4; opacity: 1; }
+
+        .city-dot { fill: var(--primary); stroke: #fff8e8; stroke-width: 1.4; }
+        .city-label {
+            font-family: 'Archivo', sans-serif;
+            font-weight: 700;
+            fill: var(--text);
+            paint-order: stroke;
+            stroke: rgba(250, 244, 227, 0.92);
+            stroke-width: 2.6;
+            stroke-linejoin: round;
+            pointer-events: none;
+        }
+
+        .tooltip {
+            position: fixed;
+            z-index: 10;
+            pointer-events: none;
+            background: var(--primary);
+            color: #f4ecd8;
+            border-radius: 4px;
+            padding: 8px 10px;
+            font-size: 0.82rem;
+            line-height: 1.4;
+            max-width: 240px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+        }
+
+        .tooltip b { color: #d9a05c; }
+
+        .zoom-btns { position: absolute; top: 20px; right: 20px; display: flex; flex-direction: column; gap: 4px; }
+
+        .zoom-btns button {
+            width: 32px;
+            height: 32px;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            background: var(--paper);
+            font-size: 1.1rem;
+            font-weight: 700;
+            color: var(--primary);
+            cursor: pointer;
+        }
+
+        .note { font-size: 0.78rem; color: var(--muted); margin-top: 10px; }
+
+        @media (max-width: 860px) {
+            .layout { grid-template-columns: 1fr; }
+            .panel { position: static; }
+        }
+    </style>
+</head>
+<body>
+    <h1>🚂 Mapa das Rotas</h1>
+    <p class="sub">Rotas em linha reta sobre o mapa real da América do Sul. Role para dar zoom e arraste para mover.</p>
+
+    <div class="layout">
+        <aside class="panel">
+            <h2>Camadas</h2>
+            <label class="check"><input type="checkbox" id="showBoard" checked> Rotas do tabuleiro</label>
+            <label class="check"><input type="checkbox" id="showGoals"> Metas (bilhetes de destino)</label>
+            <label class="check"><input type="checkbox" id="showLabels" checked> Nomes das cidades</label>
+
+            <h2>Cores das rotas</h2>
+            <div class="mini-btns">
+                <button id="btnAll" type="button">Todas</button>
+                <button id="btnNone" type="button">Nenhuma</button>
+            </div>
+            <div class="colors" id="colorFilters"></div>
+
+            <h2>Buscar cidade</h2>
+            <input type="text" id="citySearch" placeholder="Ex.: Manaus">
+
+            <div class="stats" id="stats"></div>
+            <div class="error hidden" id="error"></div>
+            <div id="fileBox" class="hidden" style="margin-top:12px;">
+                <label for="csvFile" style="font-size:0.78rem;font-weight:700;">Carregar rotas.csv</label>
+                <input type="file" id="csvFile" accept=".csv,text/csv" style="width:100%;margin-top:4px;">
+            </div>
+            <p class="note">As linhas são sempre retas entre as cidades. Rotas duplas aparecem lado a lado. Cada bloco da linha é um vagão.</p>
+        </aside>
+
+        <div class="map-card">
+            <svg id="map" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Mapa das rotas"></svg>
+            <div class="zoom-btns">
+                <button id="zoomIn" type="button" aria-label="Aproximar">+</button>
+                <button id="zoomOut" type="button" aria-label="Afastar">−</button>
+                <button id="zoomReset" type="button" aria-label="Reiniciar" style="font-size:0.8rem;">⌂</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="tooltip hidden" id="tooltip"></div>
+
+    <script src="mapa-dados.js"></script>
+    <script>
+        (function () {
+            'use strict';
+
+            var MAP = window.TTR_MAP;
+            var NS = 'http://www.w3.org/2000/svg';
+
+            var COLORS = {
+                cinza:    { hex: '#9e9e9e', label: 'Cinza' },
+                branco:   { hex: '#ffffff', label: 'Branco' },
+                preto:    { hex: '#1a1a1a', label: 'Preto' },
+                azul:     { hex: '#1565c0', label: 'Azul' },
+                vermelho: { hex: '#c62828', label: 'Vermelho' },
+                verde:    { hex: '#2e7d32', label: 'Verde' },
+                amarelo:  { hex: '#f9a825', label: 'Amarelo' },
+                laranja:  { hex: '#ef6c00', label: 'Laranja' },
+                rosa:     { hex: '#ec407a', label: 'Rosa' }
+            };
+
+            // Mesma tabela de pontos do app principal
+            var POINTS = { 1: 1, 2: 2, 3: 4, 4: 7, 5: 10, 6: 15, 7: 18, 8: 21, 9: 27, 10: 30, 11: 33, 12: 36, 13: 39, 14: 42, 15: 45, 16: 48, 17: 51, 18: 54, 19: 57, 20: 60, 21: 63, 22: 66, 23: 69, 24: 72, 25: 75, 26: 78, 27: 81, 28: 84, 29: 87, 30: 90 };
+
+            var routes = [];   // rotas do tabuleiro
+            var goals = [];    // metas (meta = 1)
+            var activeColors = {};
+            var missing = {};
+
+            var svg = document.getElementById('map');
+            var tooltip = document.getElementById('tooltip');
+            var elStats = document.getElementById('stats');
+            var elError = document.getElementById('error');
+            var gView, gLand, gBoard, gGoals, gCities;
+
+            /* ---------------- CSV ---------------- */
+            function parseLine(line, d) {
+                var out = [], cur = '', q = false;
+                for (var i = 0; i < line.length; i++) {
+                    var ch = line[i];
+                    if (ch === '"') { if (q && line[i + 1] === '"') { cur += '"'; i++; } else { q = !q; } }
+                    else if (ch === d && !q) { out.push(cur); cur = ''; }
+                    else { cur += ch; }
+                }
+                out.push(cur);
+                return out;
+            }
+
+            function parseCSV(text) {
+                var t = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+                var d = t.indexOf(';') >= 0 ? ';' : ',';
+                var lines = t.split('\n').filter(function (l) { return l.trim() !== ''; });
+                if (lines.length < 2) throw new Error('CSV vazio ou sem dados.');
+                var h = parseLine(lines[0], d).map(function (x) { return x.trim().toLowerCase(); });
+                var ix = { o: h.indexOf('origem'), d: h.indexOf('destino'), t: h.indexOf('tamanho'), c: h.indexOf('cor'), m: h.indexOf('meta') };
+                if (ix.o < 0 || ix.d < 0 || ix.t < 0 || ix.m < 0) throw new Error('Cabeçalhos obrigatórios: origem, destino, tamanho, meta.');
+                var rs = [], gs = [];
+                for (var i = 1; i < lines.length; i++) {
+                    var c = parseLine(lines[i], d);
+                    var o = (c[ix.o] || '').trim(), de = (c[ix.d] || '').trim();
+                    if (!o || !de) continue;
+                    var tam = parseInt(c[ix.t], 10) || 0;
+                    var meta = (parseInt((c[ix.m] || '').trim(), 10) || 0) === 1;
+                    var cor = ix.c >= 0 ? (c[ix.c] || '').trim().toLowerCase() : '';
+                    var item = { origem: o, destino: de, tamanho: tam, cor: cor, a: MAP.find(o), b: MAP.find(de) };
+                    if (!item.a) missing[o] = true;
+                    if (!item.b) missing[de] = true;
+                    if (!item.a || !item.b) continue;
+                    if (meta) { item.points = tam; gs.push(item); }
+                    else { item.points = POINTS[tam] || 0; rs.push(item); }
+                }
+                return { routes: rs, goals: gs };
+            }
+
+            /* ---------------- SVG helpers ---------------- */
+            function sv(tag, attrs, parent) {
+                var n = document.createElementNS(NS, tag);
+                Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, attrs[k]); });
+                if (parent) parent.appendChild(n);
+                return n;
+            }
+
+            // Agrupa rotas entre o mesmo par de cidades para desenhar lado a lado
+            function pairKey(r) {
+                var a = r.a.name, b = r.b.name;
+                return a < b ? a + '|' + b : b + '|' + a;
+            }
+
+            function buildBase() {
+                svg.setAttribute('viewBox', '0 0 ' + MAP.width + ' ' + MAP.height);
+                svg.innerHTML = '';
+                gView = sv('g', {}, svg);
+                gLand = sv('g', {}, gView);
+                sv('path', { d: MAP.others, 'class': 'land-others' }, gLand);
+                sv('path', { d: MAP.brazil, 'class': 'land-brazil' }, gLand);
+                gGoals = sv('g', {}, gView);
+                gBoard = sv('g', {}, gView);
+                gCities = sv('g', {}, gView);
+            }
+
+            var WAGON_W = 3.6;   // largura da linha (unidades do mapa)
+            var GAP = 4.6;       // distância entre rotas duplas
+
+            function drawBoard() {
+                gBoard.innerHTML = '';
+                var groups = {};
+                routes.forEach(function (r) { (groups[pairKey(r)] = groups[pairKey(r)] || []).push(r); });
+
+                routes.forEach(function (r) {
+                    var g = groups[pairKey(r)];
+                    var i = g.indexOf(r), n = g.length;
+                    var off = (i - (n - 1) / 2) * GAP;
+                    var dx = r.b.x - r.a.x, dy = r.b.y - r.a.y;
+                    var len = Math.sqrt(dx * dx + dy * dy) || 1;
+                    var nx = -dy / len * off, ny = dx / len * off;
+                    // encurta um pouco nas pontas para não cobrir o ponto da cidade
+                    var ux = dx / len, uy = dy / len, cut = Math.min(3.2, len * 0.15);
+                    var x1 = r.a.x + nx + ux * cut, y1 = r.a.y + ny + uy * cut;
+                    var x2 = r.b.x + nx - ux * cut, y2 = r.b.y + ny - uy * cut;
+                    var wagons = Math.max(1, r.tamanho);
+                    var color = (COLORS[r.cor] || COLORS.cinza).hex;
+                    var d = 'M' + x1 + ' ' + y1 + 'L' + x2 + ' ' + y2;
+                    var dash = '0.84 0.16';   // em unidades de pathLength = nº de vagões
+
+                    var casing = sv('path', { d: d, pathLength: wagons, 'class': 'route-casing', 'stroke-width': WAGON_W + 1.2, 'stroke-dasharray': dash }, gBoard);
+                    var line = sv('path', { d: d, pathLength: wagons, 'class': 'route', 'stroke-width': WAGON_W, stroke: color, 'stroke-dasharray': dash }, gBoard);
+                    r.el = [line, casing];
+                    line.addEventListener('mousemove', function (e) { showTip(e, r, false); });
+                    line.addEventListener('mouseleave', hideTip);
+                });
+                // dash 0.84 0.16 repete a cada 1 unidade => 1 bloco por vagão (pathLength = nº de vagões)
+            }
+
+            function drawGoals() {
+                gGoals.innerHTML = '';
+                goals.forEach(function (g) {
+                    var el = sv('line', { x1: g.a.x, y1: g.a.y, x2: g.b.x, y2: g.b.y, 'class': 'goal', 'stroke-width': 1.3 }, gGoals);
+                    g.el = el;
+                    el.addEventListener('mousemove', function (e) { showTip(e, g, true); });
+                    el.addEventListener('mouseleave', hideTip);
+                });
+            }
+
+            // Posição do rótulo em relação ao ponto: l = esquerda, r = direita (padrão), b = abaixo
+            var LABEL_POS = {
+                'Buenos Aires(ARG)': 'l', 'Assunção(PAR)': 'l', 'Foz do Iguaçu': 'b', 'Lima(PER)': 'l',
+                'Montevidéu(URU)': 'r', 'Rio de Janeiro': 'r', 'São Paulo': 'l', 'Curitiba': 'r', 'Porto Alegre': 'r',
+                'Natal': 'r', 'Recife': 'r', 'Cuiabá': 'l'
+            };
+
+            function labelOffset(pos, scale) {
+                if (pos === 'l') return { dx: -4.2 * scale, dy: 1.8 * scale, anchor: 'end' };
+                if (pos === 'b') return { dx: 0, dy: 9 * scale, anchor: 'middle' };
+                return { dx: 4.2 * scale, dy: 1.8 * scale, anchor: 'start' };
+            }
+
+            function drawCities() {
+                gCities.innerHTML = '';
+                var used = {};
+                routes.concat(goals).forEach(function (r) { used[r.a.name] = r.a; used[r.b.name] = r.b; });
+                Object.keys(used).forEach(function (k) {
+                    var c = used[k];
+                    c.dot = sv('circle', { cx: c.x, cy: c.y, r: 2.6, 'class': 'city-dot' }, gCities);
+                    var o = labelOffset(LABEL_POS[k], 1);
+                    c.label = sv('text', { x: c.x + o.dx, y: c.y + o.dy, 'text-anchor': o.anchor, 'class': 'city-label', 'font-size': 6.6 }, gCities);
+                    c.label.dataset.pos = LABEL_POS[k] || 'r';
+                    c.label.dataset.cx = c.x; c.label.dataset.cy = c.y;
+                    c.label.textContent = k.replace(/\(.*\)$/, '').trim();
+                });
+            }
+
+            /* ---------------- tooltip ---------------- */
+            function showTip(e, r, isGoal) {
+                var html = '<b>' + esc(r.origem) + ' ⇄ ' + esc(r.destino) + '</b><br>' +
+                    (isGoal ? 'Meta · ' + r.points + ' pontos' :
+                        'Tamanho ' + r.tamanho + ' · ' + r.points + ' pontos<br>Cor: ' + (COLORS[r.cor] || COLORS.cinza).label);
+                tooltip.innerHTML = html;
+                tooltip.classList.remove('hidden');
+                tooltip.style.left = Math.min(e.clientX + 14, window.innerWidth - 250) + 'px';
+                tooltip.style.top = (e.clientY + 14) + 'px';
+            }
+            function hideTip() { tooltip.classList.add('hidden'); }
+            function esc(s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+            /* ---------------- filtros ---------------- */
+            function buildColorFilters() {
+                var box = document.getElementById('colorFilters');
+                box.innerHTML = '';
+                var present = {};
+                routes.forEach(function (r) { present[COLORS[r.cor] ? r.cor : 'cinza'] = (present[COLORS[r.cor] ? r.cor : 'cinza'] || 0) + 1; });
+                Object.keys(COLORS).forEach(function (k) {
+                    if (!present[k]) return;
+                    activeColors[k] = true;
+                    var l = document.createElement('label');
+                    l.className = 'check';
+                    l.innerHTML = '<input type="checkbox" checked data-color="' + k + '"><span class="swatch" style="background:' + COLORS[k].hex + '"></span>' + COLORS[k].label + ' (' + present[k] + ')';
+                    box.appendChild(l);
+                });
+                box.querySelectorAll('input').forEach(function (i) {
+                    i.addEventListener('change', function () { activeColors[i.dataset.color] = i.checked; applyFilters(); });
+                });
+            }
+
+            function setAllColors(v) {
+                document.querySelectorAll('#colorFilters input').forEach(function (i) { i.checked = v; activeColors[i.dataset.color] = v; });
+                applyFilters();
+            }
+
+            function applyFilters() {
+                var board = document.getElementById('showBoard').checked;
+                var gl = document.getElementById('showGoals').checked;
+                var labels = document.getElementById('showLabels').checked;
+                var q = document.getElementById('citySearch').value.trim().toLowerCase();
+
+                gBoard.style.display = board ? '' : 'none';
+                gGoals.style.display = gl ? '' : 'none';
+
+                var shown = 0, wagons = 0;
+                routes.forEach(function (r) {
+                    var on = !!activeColors[COLORS[r.cor] ? r.cor : 'cinza'];
+                    r.el.forEach(function (e) { e.style.display = on ? '' : 'none'; });
+                    if (on) { shown++; wagons += r.tamanho; }
+                    var match = q && (r.origem.toLowerCase().indexOf(q) >= 0 || r.destino.toLowerCase().indexOf(q) >= 0);
+                    r.el.forEach(function (e) { e.classList.toggle('dim', !!q && !match); e.classList.toggle('hl', !!match); });
+                });
+                goals.forEach(function (g) {
+                    var match = q && (g.origem.toLowerCase().indexOf(q) >= 0 || g.destino.toLowerCase().indexOf(q) >= 0);
+                    g.el.style.opacity = q ? (match ? 1 : 0.1) : '';
+                    g.el.classList.toggle('hl', !!match);
+                });
+                document.querySelectorAll('.city-label').forEach(function (t) { t.style.display = labels ? '' : 'none'; });
+                elStats.innerHTML = 'Rotas: ' + shown + ' de ' + routes.length + '<br>Vagões: ' + wagons +
+                    '<br>Metas: ' + goals.length;
+            }
+
+            /* ---------------- zoom / pan ---------------- */
+            var view = { k: 1, x: 0, y: 0 };
+
+            function applyView() {
+                gView.setAttribute('transform', 'translate(' + view.x + ' ' + view.y + ') scale(' + view.k + ')');
+                // mantém marcadores e textos com tamanho estável ao dar zoom
+                var s = 1 / Math.sqrt(view.k);
+                document.querySelectorAll('.city-dot').forEach(function (c) { c.setAttribute('r', 2.6 * s); c.style.strokeWidth = 1.4 * s; });
+                document.querySelectorAll('.city-label').forEach(function (t) {
+                    var o = labelOffset(t.dataset.pos, s);
+                    t.setAttribute('font-size', 6.6 * s);
+                    t.setAttribute('x', parseFloat(t.dataset.cx) + o.dx);
+                    t.setAttribute('y', parseFloat(t.dataset.cy) + o.dy);
+                    t.style.strokeWidth = 2.6 * s;
+                });
+            }
+
+            function svgPoint(e) {
+                var pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+                return pt.matrixTransform(svg.getScreenCTM().inverse());
+            }
+
+            function zoomAt(px, py, factor) {
+                var nk = Math.max(1, Math.min(8, view.k * factor));
+                factor = nk / view.k;
+                view.x = px - (px - view.x) * factor;
+                view.y = py - (py - view.y) * factor;
+                view.k = nk;
+                clampView(); applyView();
+            }
+
+            function clampView() {
+                var minX = MAP.width * (1 - view.k), minY = MAP.height * (1 - view.k);
+                view.x = Math.min(0, Math.max(minX, view.x));
+                view.y = Math.min(0, Math.max(minY, view.y));
+            }
+
+            function bindZoom() {
+                svg.addEventListener('wheel', function (e) {
+                    e.preventDefault();
+                    var p = svgPoint(e);
+                    zoomAt(p.x, p.y, e.deltaY < 0 ? 1.2 : 1 / 1.2);
+                }, { passive: false });
+
+                var drag = null;
+                svg.addEventListener('pointerdown', function (e) {
+                    drag = { p: svgPoint(e), x: view.x, y: view.y };
+                    svg.classList.add('dragging');
+                    svg.setPointerCapture(e.pointerId);
+                });
+                svg.addEventListener('pointermove', function (e) {
+                    if (!drag) return;
+                    var p = svgPoint(e);
+                    view.x = drag.x + (p.x - drag.p.x);
+                    view.y = drag.y + (p.y - drag.p.y);
+                    clampView(); applyView();
+                });
+                function end() { drag = null; svg.classList.remove('dragging'); }
+                svg.addEventListener('pointerup', end);
+                svg.addEventListener('pointercancel', end);
+
+                document.getElementById('zoomIn').addEventListener('click', function () { zoomAt(MAP.width / 2, MAP.height / 2, 1.4); });
+                document.getElementById('zoomOut').addEventListener('click', function () { zoomAt(MAP.width / 2, MAP.height / 2, 1 / 1.4); });
+                document.getElementById('zoomReset').addEventListener('click', function () { view = { k: 1, x: 0, y: 0 }; applyView(); });
+            }
+
+            /* ---------------- init ---------------- */
+            function load(text) {
+                try {
+                    missing = {};
+                    var data = parseCSV(text);
+                    routes = data.routes; goals = data.goals;
+                    buildBase(); drawGoals(); drawBoard(); drawCities(); buildColorFilters();
+                    view = { k: 1, x: 0, y: 0 };
+                    applyView(); applyFilters();
+                    var miss = Object.keys(missing);
+                    if (miss.length) {
+                        elError.textContent = 'Cidades sem coordenada em mapa-dados.js: ' + miss.join(', ');
+                        elError.classList.remove('hidden');
+                    } else { elError.classList.add('hidden'); }
+                } catch (e) {
+                    elError.textContent = e.message;
+                    elError.classList.remove('hidden');
+                }
+            }
+
+            ['showBoard', 'showGoals', 'showLabels'].forEach(function (id) {
+                document.getElementById(id).addEventListener('change', applyFilters);
+            });
+            document.getElementById('citySearch').addEventListener('input', applyFilters);
+            document.getElementById('btnAll').addEventListener('click', function () { setAllColors(true); });
+            document.getElementById('btnNone').addEventListener('click', function () { setAllColors(false); });
+            document.getElementById('csvFile').addEventListener('change', function (e) {
+                var f = e.target.files[0]; if (!f) return;
+                var r = new FileReader(); r.onload = function (ev) { load(ev.target.result); }; r.readAsText(f);
+            });
+
+            bindZoom();
+            fetch('rotas.csv')
+                .then(function (res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.text(); })
+                .then(load)
+                .catch(function () {
+                    elError.textContent = 'Não foi possível carregar rotas.csv automaticamente. Selecione o arquivo manualmente.';
+                    elError.classList.remove('hidden');
+                    document.getElementById('fileBox').classList.remove('hidden');
+                });
+        })();
+    </script>
+</body>
+</html>
